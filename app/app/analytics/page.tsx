@@ -60,6 +60,16 @@ export default function AnalyticsPage() {
     return { likes, replies, reposts, views };
   }, [published]);
 
+  // Each published post lands in one bucket, read from its own mediaUrl and
+  // thread fields. A post that is both a thread and carries media counts once,
+  // as a thread, so the three numbers always add up to the post count in the
+  // middle of the ring.
+  const formatMix = useMemo(() => {
+    const threads = published.filter((p) => (p.thread?.length ?? 0) > 0).length;
+    const media = published.filter((p) => (p.thread?.length ?? 0) === 0 && Boolean(p.mediaUrl)).length;
+    return { text: published.length - threads - media, media, threads };
+  }, [published]);
+
   function exportCsv() {
     const header = "date,status,text,likes,replies,reposts,views\n";
     const body = posts
@@ -145,9 +155,9 @@ export default function AnalyticsPage() {
             centerValue={String(published.length)}
             centerLabel="posts"
             segments={[
-              { label: "Text", value: published.filter((_, i) => i % 2 === 0).length, color: "var(--primary)" },
-              { label: "With media", value: published.filter((_, i) => i % 2 === 1).length, color: "var(--accent)" },
-              { label: "Threads", value: Math.max(1, Math.round(published.length / 6)), color: "var(--success)" },
+              { label: "Text", value: formatMix.text, color: "var(--primary)" },
+              { label: "With media", value: formatMix.media, color: "var(--accent)" },
+              { label: "Threads", value: formatMix.threads, color: "var(--success)" },
             ]}
           />
         </Card>
