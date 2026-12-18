@@ -52,6 +52,25 @@ function ptDelta(current: number, previous: number) {
   return `${rounded > 0 ? "+" : ""}${trimNumber(rounded)}pt`;
 }
 
+/**
+ * The two best hours of the analytics series, highest first. The caption
+ * beside the heatmap names them, so they have to come from the same points the
+ * colours are drawn from rather than from a sentence written by hand.
+ */
+function peakHours(points: { hour: number; score: number }[]) {
+  return [...points].sort((a, b) => b.score - a.score || a.hour - b.hour).slice(0, 2);
+}
+
+function clockHour(hour: number) {
+  return `${String(hour).padStart(2, "0")}:00`;
+}
+
+/** "a", "a and b", "a, b and c" - how the sentence lists things. */
+function listWords(items: string[]) {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
 export default function DashboardPage() {
   const { posts, slots, activity, analytics, connection, user, inbox } = useStore();
 
@@ -91,6 +110,34 @@ export default function DashboardPage() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const unread = inbox.filter((i) => i.unread).length;
+
+  // The caption under the heatmap used to be fixed copy reading "Peak at
+  // 20:00 and 09:00. Slot 3 already covers the evening window.", which was
+  // wrong as soon as a slot was paused, deleted or reordered. It now takes the
+  // peak hours from the series and names whichever slot actually sits on each.
+  const bestHoursNote = useMemo(() => {
+    const peaks = peakHours(analytics.bestHours);
+    if (peaks.length === 0) return "No hourly engagement data yet.";
+    const peakSentence = `Peak at ${listWords(peaks.map((p) => clockHour(p.hour)))}.`;
+    if (slots.length === 0) return `${peakSentence} No posting slots yet.`;
+    const covered: string[] = [];
+    const paused: string[] = [];
+    const missing: string[] = [];
+    for (const peak of peaks) {
+      const sitting = slots.filter((s) => Number(s.time.split(":")[0]) === peak.hour);
+      const active = sitting.filter((s) => s.enabled);
+      if (active.length) covered.push(...active.map((s) => `${s.label} (${s.time})`));
+      else if (sitting.length) paused.push(`${sitting[0].label} (${sitting[0].time})`);
+      else missing.push(clockHour(peak.hour));
+    }
+    const parts = [peakSentence];
+    if (covered.length) parts.push(`Covered by ${listWords(covered)}.`);
+    if (paused.length) parts.push(`${listWords(paused)} ${paused.length > 1 ? "are" : "is"} paused.`);
+    if (missing.length) {
+      parts.push(`${missing.length > 1 ? "No slots at" : "No slot at"} ${listWords(missing)}.`);
+    }
+    return parts.join(" ");
+  }, [analytics.bestHours, slots]);
 
   // The 14-week series is the only history these two tiles have: its last
   // sample is this week and the one before it is last week, so the chips
@@ -327,13 +374,8 @@ export default function DashboardPage() {
             title="Best hours to post"
             subtitle="Engagement score by hour, from the last 90 days"
           />
-          <Heatmap
-            data={analytics.bestHours}
-            ariaLabel="Engagement score by hour of day; peak at 20:00"
-          />
-          <p className="text-[12px] text-muted-foreground">
-            Peak at 20:00 and 09:00. Slot 3 already covers the evening window.
-          </p>
+          <Heatmap data={analytics.bestHours} />
+          <p className="text-[12px] text-muted-foreground">{bestHoursNote}</p>
         </Card>
 
         <div className="flex flex-col gap-4">

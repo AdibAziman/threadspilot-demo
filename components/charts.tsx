@@ -268,17 +268,26 @@ export function Donut({
   );
 }
 
-export function Heatmap({
-  data,
-  ariaLabel,
-}: {
-  data: { hour: number; score: number }[];
-  ariaLabel: string;
-}) {
+export function Heatmap({ data }: { data: { hour: number; score: number }[] }) {
   const max = Math.max(...data.map((d) => d.score)) || 1;
+  // The grid is role="img", so this sentence is the whole chart to assistive
+  // tech: it has to name the peak and the low the points actually show rather
+  // than a peak written by hand. The numbers are printed under each hour too,
+  // because a hover tooltip is the only place they used to live and a touch
+  // screen cannot hover.
+  const clock = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
+  const peak = data.length ? data.reduce((a, b) => (b.score > a.score ? b : a)) : null;
+  const low = data.length ? data.reduce((a, b) => (b.score < a.score ? b : a)) : null;
+  let label = "Engagement score by hour of day: no hours to show";
+  if (peak && low) {
+    label = `Engagement score by hour of day: peak ${peak.score} at ${clock(peak.hour)}`;
+    // A series with one point, or one where every hour scored the same, has no
+    // low to name - saying "low 95 at 20:00" beside the peak reads as a bug.
+    if (low !== peak) label += `, low ${low.score} at ${clock(low.hour)}`;
+  }
   return (
     <div>
-      <div className="grid grid-cols-8 gap-1.5 sm:grid-cols-16" role="img" aria-label={ariaLabel}>
+      <div className="grid grid-cols-8 gap-1.5 sm:grid-cols-16" role="img" aria-label={label}>
         {data.map((d) => (
           <div key={d.hour} className="group relative">
             <div
@@ -289,11 +298,11 @@ export function Heatmap({
                 )}%, var(--card))`,
               }}
             />
-            <span className="pointer-events-none absolute -top-8 left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-md border border-border bg-card px-2 py-1 text-[11px] font-semibold shadow-[var(--shadow-md)] group-hover:block">
-              {String(d.hour).padStart(2, "0")}:00 · {d.score}
-            </span>
-            <span className="mt-1 block text-center text-[9px] font-medium text-muted-foreground">
+            <span className="mt-1 block text-center text-[9px] font-medium tabular-nums text-muted-foreground">
               {String(d.hour).padStart(2, "0")}
+            </span>
+            <span className="block text-center text-[9px] font-semibold tabular-nums text-muted-foreground">
+              {d.score}
             </span>
           </div>
         ))}

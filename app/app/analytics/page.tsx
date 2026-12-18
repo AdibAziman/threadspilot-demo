@@ -164,7 +164,7 @@ export default function AnalyticsPage() {
 
         <Card className="flex flex-col gap-3">
           <SectionHeader title="Best hours" subtitle="Engagement score by hour, last 90 days" />
-          <Heatmap data={analytics.bestHours} ariaLabel="Engagement score by hour of day" />
+          <Heatmap data={analytics.bestHours} />
         </Card>
 
         <Card className="flex flex-col gap-3">
