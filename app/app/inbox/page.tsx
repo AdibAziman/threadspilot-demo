@@ -30,8 +30,22 @@ const SUGGESTIONS = [
   "If it is pushback, concede the valid part before defending the rest.",
 ];
 
+/** "45 min", "2h", "1h 30m", "2d 3h" - how a wait time reads on a stat card. */
+function formatLatency(minutes: number) {
+  const total = Math.max(0, Math.round(minutes));
+  if (total < 60) return `${total} min`;
+  if (total < 24 * 60) {
+    const hours = Math.floor(total / 60);
+    const mins = total % 60;
+    return mins === 0 ? `${hours}h` : `${hours}h ${mins}m`;
+  }
+  const days = Math.floor(total / (24 * 60));
+  const hours = Math.floor((total % (24 * 60)) / 60);
+  return hours === 0 ? `${days}d` : `${days}d ${hours}h`;
+}
+
 export default function InboxPage() {
-  const { inbox, refreshInbox, markInboxRead, sendInboxReply, markAllInboxRead, toast } = useStore();
+  const { inbox, connection, refreshInbox, markInboxRead, sendInboxReply, markAllInboxRead, toast } = useStore();
   const [filter, setFilter] = useState("all");
   const [activeId, setActiveId] = useState(inbox[0]?.id ?? null);
   /** The edited reply, tagged with the conversation it was typed into. */
@@ -48,6 +62,28 @@ export default function InboxPage() {
   const active = inbox.find((i) => i.id === activeId) ?? rows[0] ?? null;
   const replyDraft = draft && draft.id === active?.id ? draft.text : active?.aiDraft ?? "";
   const unread = inbox.filter((i) => i.unread).length;
+
+  // The three summary cards under the composer were printed literals
+  // ("38 min", "82%", "23 / 1,000"), so a reply you had just sent left them
+  // unchanged and "Replies today" disagreed with the reply counter the
+  // dashboard and Automation both read off connection.replyQuotaUsed. Each
+  // card is measured now: the median is how long the answered threads waited,
+  // the rate is the share of the inbox you have answered, and the quota is
+  // that shared counter. An empty inbox shows the screen's empty state
+  // instead, so no answered threads is the only case a card prints a dash.
+  const replied = inbox.filter((i) => i.replied);
+  const replyRate = inbox.length ? Math.round((replied.length / inbox.length) * 100) : null;
+  const latencies = inbox
+    .filter((i) => i.replied && i.repliedAt && i.receivedAt)
+    .map((i) => (new Date(i.repliedAt as string).getTime() - new Date(i.receivedAt).getTime()) / 60000)
+    .filter((m) => Number.isFinite(m) && m >= 0)
+    .sort((a, b) => a - b);
+  const medianLatency =
+    latencies.length === 0
+      ? null
+      : latencies.length % 2 === 1
+        ? latencies[(latencies.length - 1) / 2]
+        : (latencies[latencies.length / 2 - 1] + latencies[latencies.length / 2]) / 2;
 
   async function regenerate() {
     if (!active) return;
@@ -255,9 +291,12 @@ export default function InboxPage() {
 
             <div className="grid gap-3 sm:grid-cols-3">
               {[
-                { l: "Median first reply", v: "38 min" },
-                { l: "Reply rate", v: "82%" },
-                { l: "Replies today", v: "23 / 1,000" },
+                { l: "Median first reply", v: medianLatency === null ? "—" : formatLatency(medianLatency) },
+                { l: "Reply rate", v: replyRate === null ? "—" : `${replyRate}%` },
+                {
+                  l: "Replies today",
+                  v: `${connection.replyQuotaUsed.toLocaleString()} / ${connection.replyQuotaTotal.toLocaleString()}`,
+                },
               ].map((k) => (
                 <Card key={k.l} className="text-center">
                   <p className="text-[19px] font-bold">{k.v}</p>
