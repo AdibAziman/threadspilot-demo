@@ -5,7 +5,7 @@ import { Download, Eye, Heart, MessageCircle, Repeat2, TrendingUp, Users } from 
 import { Button, Card, Chip, Kpi, SectionHeader, StatusPill, Tabs } from "@/components/ui";
 import { BarTrend, Donut, HBar, Heatmap, Sparkline } from "@/components/charts";
 import { useStore } from "@/lib/store";
-import { fmtDate } from "@/lib/utils";
+import { fmtDate, pctDelta } from "@/lib/utils";
 
 const RANGES = [
   { id: "4", label: "4 weeks" },
@@ -32,6 +32,20 @@ export default function AnalyticsPage() {
       .sort((a, b) => (b.metrics?.views ?? 0) - (a.metrics?.views ?? 0));
   }, [posts, weeks]);
 
+  // The window of the same length just before this one, so the headline chips
+  // can measure a move against real history. A post has to carry a publish
+  // date inside that window to count; one the data never timed cannot be
+  // compared against itself.
+  const previousPublished = useMemo(() => {
+    const until = Date.now() - weeks * 7 * 86400000;
+    const since = until - weeks * 7 * 86400000;
+    return posts.filter((p) => {
+      if (p.status !== "published" || !p.metrics || !p.publishedAt) return false;
+      const at = new Date(p.publishedAt).getTime();
+      return at >= since && at < until;
+    });
+  }, [posts, weeks]);
+
   const windowMetrics = useMemo(() => {
     const followers = analytics.followers.slice(windowStart);
     const labels = analytics.dayLabels.slice(windowStart);
@@ -47,6 +61,7 @@ export default function AnalyticsPage() {
       labels,
       reach,
       netNew: (followers[followers.length - 1] ?? 0) - base,
+      startingFollowers: base,
       best,
       peakReach: Math.max(...reach),
     };
@@ -59,6 +74,38 @@ export default function AnalyticsPage() {
     const views = published.reduce((a, p) => a + (p.metrics?.views ?? 0), 0);
     return { likes, replies, reposts, views };
   }, [published]);
+
+  const previousTotals = useMemo(() => {
+    return previousPublished.reduce(
+      (acc, p) => ({
+        likes: acc.likes + (p.metrics?.likes ?? 0),
+        replies: acc.replies + (p.metrics?.replies ?? 0),
+        reposts: acc.reposts + (p.metrics?.reposts ?? 0),
+        views: acc.views + (p.metrics?.views ?? 0),
+      }),
+      { likes: 0, replies: 0, reposts: 0, views: 0 }
+    );
+  }, [previousPublished]);
+
+  // What the note under the interaction bars says. It used to be fixed copy
+  // claiming reply-heavy posts reach 3.2x further, which no post measured and
+  // this account's own numbers contradict (its lower reply-rate half averages
+  // 0.42x the reach of the higher half). The note now states the share the
+  // largest bar accounts for, read off the same totals the bars draw.
+  const interactionsNote = useMemo(() => {
+    const total = totals.likes + totals.replies + totals.reposts;
+    if (total === 0) return "No interactions recorded in this window yet.";
+    const parts = [
+      { label: "Likes", value: totals.likes },
+      { label: "Replies", value: totals.replies },
+      { label: "Reposts", value: totals.reposts },
+    ];
+    const top = [...parts].sort((a, b) => b.value - a.value)[0];
+    const share = Math.round((top.value / total) * 100);
+    return `${top.label} make up ${share}% of the ${total.toLocaleString()} interactions across ${published.length} published post${
+      published.length === 1 ? "" : "s"
+    }.`;
+  }, [totals, published.length]);
 
   // Each published post lands in one bucket, read from its own mediaUrl and
   // thread fields. A post that is both a thread and carries media counts once,
@@ -112,10 +159,46 @@ export default function AnalyticsPage() {
       />
 
       <div className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi label="Followers" value={connection.followers.toLocaleString()} delta="+380" hint="net new this month" icon={<Users className="size-4" aria-hidden />} />
-        <Kpi label="Impressions" value={`${(totals.views / 1000).toFixed(1)}k`} delta="+12%" hint="published posts only" icon={<Eye className="size-4" aria-hidden />} />
-        <Kpi label="Likes" value={totals.likes.toLocaleString()} delta="+9%" hint={`${(totals.likes / Math.max(1, published.length)).toFixed(0)} per post`} icon={<Heart className="size-4" aria-hidden />} />
-        <Kpi label="Replies" value={totals.replies.toLocaleString()} delta="+21%" hint="replies beat likes on Threads" icon={<MessageCircle className="size-4" aria-hidden />} />
+        <Kpi
+          label="Followers"
+          value={connection.followers.toLocaleString()}
+          delta={pctDelta(connection.followers, windowMetrics.startingFollowers)}
+          hint={`${windowMetrics.netNew > 0 ? "+" : ""}${windowMetrics.netNew.toLocaleString()} in ${weeks} weeks`}
+          icon={<Users className="size-4" aria-hidden />}
+        />
+        <Kpi
+          label="Impressions"
+          value={`${(totals.views / 1000).toFixed(1)}k`}
+          delta={pctDelta(totals.views, previousTotals.views)}
+          hint={
+            previousPublished.length === 0
+              ? "published posts only"
+              : `vs ${previousTotals.views.toLocaleString()} in the prior ${weeks} weeks`
+          }
+          icon={<Eye className="size-4" aria-hidden />}
+        />
+        <Kpi
+          label="Likes"
+          value={totals.likes.toLocaleString()}
+          delta={pctDelta(totals.likes, previousTotals.likes)}
+          hint={
+            previousPublished.length === 0
+              ? `${(totals.likes / Math.max(1, published.length)).toFixed(0)} per post`
+              : `vs ${previousTotals.likes.toLocaleString()} in the prior ${weeks} weeks`
+          }
+          icon={<Heart className="size-4" aria-hidden />}
+        />
+        <Kpi
+          label="Replies"
+          value={totals.replies.toLocaleString()}
+          delta={pctDelta(totals.replies, previousTotals.replies)}
+          hint={
+            previousPublished.length === 0
+              ? `${(totals.replies / Math.max(1, published.length)).toFixed(0)} per post`
+              : `vs ${previousTotals.replies.toLocaleString()} in the prior ${weeks} weeks`
+          }
+          icon={<MessageCircle className="size-4" aria-hidden />}
+        />
       </div>
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-2">
@@ -178,7 +261,7 @@ export default function AnalyticsPage() {
             ]}
           />
           <p className="mt-1 rounded-xl bg-muted p-3 text-[11.5px] text-muted-foreground">
-            Reply-heavy posts reach 3.2x further than like-heavy posts on this account.
+            {interactionsNote}
           </p>
         </Card>
       </div>

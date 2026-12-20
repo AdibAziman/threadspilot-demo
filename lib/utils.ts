@@ -101,3 +101,23 @@ export function charBudget(text: string) {
   const used = new TextEncoder().encode(text).length;
   return { used, limit: 500, left: 500 - used, over: used > 500 };
 }
+
+/** One decimal for +3.1, none for -100, so a whole number never reads -100.0. */
+export function trimNumber(n: number) {
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
+}
+
+/**
+ * The move between two counts, as a percentage.
+ *
+ * Returns undefined when there is no prior count to measure against, and when
+ * the change rounds away to nothing. A chip is a claim that something moved,
+ * so a tile with no base and a flat tile both print none instead of inventing
+ * one.
+ */
+export function pctDelta(current: number, previous: number) {
+  if (previous <= 0) return undefined;
+  const rounded = Math.round(((current - previous) / previous) * 1000) / 10;
+  if (rounded === 0) return undefined;
+  return `${rounded > 0 ? "+" : ""}${trimNumber(rounded)}%`;
+}

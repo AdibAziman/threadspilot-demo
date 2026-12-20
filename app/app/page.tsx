@@ -21,29 +21,9 @@ import { Button, Card, Chip, Kpi, Progress, SectionHeader, StatusPill } from "@/
 import { Heatmap, Sparkline } from "@/components/charts";
 import { PostRow, QuotaBar } from "@/components/post-preview";
 import { useStore } from "@/lib/store";
-import { countdown, DAY_LABELS, fmtDateTime, relTime } from "@/lib/utils";
+import { countdown, DAY_LABELS, fmtDateTime, pctDelta, relTime, trimNumber } from "@/lib/utils";
 
 const KPI_WINDOW_MS = 30 * 86400000;
-
-/** One decimal for +3.1, none for -100, so a whole number never reads -100.0. */
-function trimNumber(n: number) {
-  return Number.isInteger(n) ? String(n) : n.toFixed(1);
-}
-
-/**
- * The move between two counts, as a percentage.
- *
- * Returns undefined when there is no prior count to measure against, and when
- * the change rounds away to nothing. A chip is a claim that something moved,
- * so a tile with no base and a flat tile both print none instead of inventing
- * one.
- */
-function pctDelta(current: number, previous: number) {
-  if (previous <= 0) return undefined;
-  const rounded = Math.round(((current - previous) / previous) * 1000) / 10;
-  if (rounded === 0) return undefined;
-  return `${rounded > 0 ? "+" : ""}${trimNumber(rounded)}%`;
-}
 
 /** The move between two rates, in percentage points. */
 function ptDelta(current: number, previous: number) {
