@@ -373,6 +373,10 @@ export const DEFAULT_SETTINGS: Settings = {
     publishFailed: true,
     weeklyDigest: true,
     approvals: true,
+    alertEmail: "",
+    webhook: "",
+    quietStart: "23:00",
+    quietEnd: "07:00",
   },
   guardrails: {
     autoPublish: true,

@@ -126,6 +126,11 @@ export type Settings = {
     publishFailed: boolean;
     weeklyDigest: boolean;
     approvals: boolean;
+    /** Delivery settings from the Notifications tab. Optional: older payloads predate them. */
+    alertEmail?: string;
+    webhook?: string;
+    quietStart?: string;
+    quietEnd?: string;
   };
   guardrails: {
     autoPublish: boolean;

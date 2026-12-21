@@ -34,6 +34,19 @@ export default function SettingsPage() {
     handle: user?.handle ?? DEFAULT_HANDLE,
     bio: user?.bio ?? DEFAULT_BIO,
   });
+  /**
+   * The Delivery card used to hold four uncontrolled defaults and its Save
+   * button only raised a toast, so a new alert email, webhook or quiet period
+   * was gone on the next reload while the screen said "saved". These mirror
+   * the toggles beside them: held here, written to the store on Save, and the
+   * quiet window is the same one the Automation screen prints.
+   */
+  const [delivery, setDelivery] = useState({
+    alertEmail: settings.notifications.alertEmail || user?.email || "",
+    webhook: settings.notifications.webhook ?? "",
+    quietStart: settings.notifications.quietStart ?? "23:00",
+    quietEnd: settings.notifications.quietEnd ?? "07:00",
+  });
 
   /**
    * Both save buttons below only raised a toast: the form was local state, so
@@ -68,6 +81,46 @@ export default function SettingsPage() {
     updateUser({ workspace });
     setProfile({ ...profile, workspace });
     toast({ title: "Workspace saved", body: workspace, tone: "ok" });
+  }
+
+  function saveNotifications() {
+    const alertEmail = delivery.alertEmail.trim();
+    const webhook = delivery.webhook.trim();
+    if (!alertEmail.includes("@")) {
+      toast({
+        title: "Alert email required",
+        body: "Retries and failures are reported here.",
+        tone: "warn",
+      });
+      return;
+    }
+    if (webhook && !/^https:\/\//i.test(webhook)) {
+      toast({
+        title: "Webhook must be an https URL",
+        body: "Slack and Teams both issue https endpoints.",
+        tone: "warn",
+      });
+      return;
+    }
+    if (!delivery.quietStart || !delivery.quietEnd || delivery.quietStart === delivery.quietEnd) {
+      toast({
+        title: "Quiet period needs a start and an end",
+        body: "Two different times, for example 23:00 and 07:00.",
+        tone: "warn",
+      });
+      return;
+    }
+    updateSettings({
+      notifications: {
+        ...settings.notifications,
+        alertEmail,
+        webhook,
+        quietStart: delivery.quietStart,
+        quietEnd: delivery.quietEnd,
+      },
+    });
+    setDelivery({ ...delivery, alertEmail, webhook });
+    toast({ title: "Notification settings saved", tone: "ok" });
   }
 
   return (
@@ -228,18 +281,40 @@ export default function SettingsPage() {
           <Card className="flex flex-col gap-4">
             <SectionHeader title="Delivery" />
             <Field label="Alert email" hint="Where retries and failures are reported.">
-              <input className="input" type="email" defaultValue={profile.email} />
+              <input
+                className="input"
+                type="email"
+                value={delivery.alertEmail}
+                onChange={(e) => setDelivery({ ...delivery, alertEmail: e.target.value })}
+              />
             </Field>
             <Field label="Slack or Teams webhook" hint="Optional. Receives the same payloads as the API webhook.">
-              <input className="input" placeholder="https://hooks.slack.com/services/…" />
+              <input
+                className="input"
+                placeholder="https://hooks.slack.com/services/…"
+                value={delivery.webhook}
+                onChange={(e) => setDelivery({ ...delivery, webhook: e.target.value })}
+              />
             </Field>
             <Field label="Quiet period" hint="No alerts fired inside this window unless a publish failed.">
               <div className="grid grid-cols-2 gap-2">
-                <input className="input" type="time" defaultValue="23:00" aria-label="Quiet period start" />
-                <input className="input" type="time" defaultValue="07:00" aria-label="Quiet period end" />
+                <input
+                  className="input"
+                  type="time"
+                  aria-label="Quiet period start"
+                  value={delivery.quietStart}
+                  onChange={(e) => setDelivery({ ...delivery, quietStart: e.target.value })}
+                />
+                <input
+                  className="input"
+                  type="time"
+                  aria-label="Quiet period end"
+                  value={delivery.quietEnd}
+                  onChange={(e) => setDelivery({ ...delivery, quietEnd: e.target.value })}
+                />
               </div>
             </Field>
-            <Button variant="brand" onClick={() => toast({ title: "Notification settings saved", tone: "ok" })}>
+            <Button variant="brand" onClick={saveNotifications}>
               Save notifications
             </Button>
           </Card>

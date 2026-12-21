@@ -190,7 +190,9 @@ export default function AutomationPage() {
             checked={settings.guardrails.respectQuietHours}
             onChange={(v) => updateSettings({ guardrails: { ...settings.guardrails, respectQuietHours: v } })}
             label="Respect quiet hours"
-            description="No automated likes or replies between 23:00 and 07:00 local time."
+            description={`No automated likes or replies between ${
+              settings.notifications.quietStart ?? "23:00"
+            } and ${settings.notifications.quietEnd ?? "07:00"} local time.`}
           />
           <Switch
             checked={settings.guardrails.autoPublish}
