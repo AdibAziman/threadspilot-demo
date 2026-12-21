@@ -393,17 +393,13 @@ export default function DashboardPage() {
             )}
           </Card>
 
+          {/* The feed used to stop at 8 entries behind a "View all" link to
+              /app/settings, which has no activity list. The list already
+              scrolls inside the card, so it now holds the whole feed. */}
           <Card className="flex flex-col gap-3">
-            <SectionHeader
-              title="Activity"
-              right={
-                <Link href="/app/settings" className="btn btn-ghost btn-sm">
-                  View all
-                </Link>
-              }
-            />
+            <SectionHeader title="Activity" />
             <ul className="flex max-h-72 flex-col gap-2.5 overflow-y-auto scroll-thin pr-1">
-              {activity.slice(0, 8).map((a) => (
+              {activity.map((a) => (
                 <li key={a.id} className="flex items-start gap-3">
                   <span
                     className="mt-1.5 size-2 shrink-0 rounded-full"
