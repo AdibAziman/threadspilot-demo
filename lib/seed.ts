@@ -11,6 +11,7 @@ import type {
   TeamMember,
   User,
   VoiceProfile,
+  WorkspaceDefaults,
 } from "./types";
 import { seeded } from "./utils";
 
@@ -365,9 +366,16 @@ export const ANALYTICS: Analytics = {
   dayLabels: ["W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "W14"],
 };
 
+export const WORKSPACE_DEFAULTS: WorkspaceDefaults = {
+  weekStartsOn: "monday",
+  replyControl: "everyone",
+  defaultTag: "buildinpublic",
+};
+
 export const DEFAULT_SETTINGS: Settings = {
   timezone: "Asia/Kuala_Lumpur",
   theme: "light",
+  defaults: WORKSPACE_DEFAULTS,
   notifications: {
     publishSuccess: false,
     publishFailed: true,

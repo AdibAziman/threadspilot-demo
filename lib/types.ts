@@ -118,9 +118,27 @@ export type TeamMember = {
   avatarHue: number;
 };
 
+/** Who is allowed to reply to a post published from this workspace. */
+export type ReplyControl = "everyone" | "accounts_you_follow" | "followers_only" | "mentioned_only";
+
+/** Day a calendar week opens on. */
+export type WeekStart = "monday" | "sunday";
+
+/**
+ * The Workspace tab's defaults. Optional: a payload written before the tab
+ * saved anything predates the block.
+ */
+export type WorkspaceDefaults = {
+  weekStartsOn: WeekStart;
+  replyControl: ReplyControl;
+  defaultTag: string;
+};
+
 export type Settings = {
   timezone: string;
   theme: "light" | "dark";
+  /** Calendar week start, reply control and fallback topic tag from the Workspace tab. */
+  defaults?: WorkspaceDefaults;
   notifications: {
     publishSuccess: boolean;
     publishFailed: boolean;

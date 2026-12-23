@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Download, Moon, RotateCcw, Sun, Trash2, Upload } from "lucide-react";
 import { Button, Card, Chip, Field, SectionHeader, Switch, Tabs } from "@/components/ui";
 import { useStore } from "@/lib/store";
+import { WORKSPACE_DEFAULTS } from "@/lib/seed";
+import type { ReplyControl, WeekStart } from "@/lib/types";
 
 const ZONES = [
   "Asia/Kuala_Lumpur",
@@ -23,6 +25,19 @@ const ZONES = [
  */
 const DEFAULT_HANDLE = "@adib.builds";
 const DEFAULT_BIO = "Builder. XAUUSD trader. Writing about systems that ship.";
+
+/** Option labels for the workspace reply-control default. */
+const REPLY_LABELS: Record<ReplyControl, string> = {
+  everyone: "Everyone",
+  accounts_you_follow: "Accounts you follow",
+  followers_only: "Followers only",
+  mentioned_only: "Mentioned only",
+};
+
+const WEEK_LABELS: Record<WeekStart, string> = {
+  monday: "Monday",
+  sunday: "Sunday",
+};
 
 export default function SettingsPage() {
   const { user, settings, updateSettings, setTheme, resetDemo, updateUser, toast } = useStore();
@@ -47,6 +62,16 @@ export default function SettingsPage() {
     quietStart: settings.notifications.quietStart ?? "23:00",
     quietEnd: settings.notifications.quietEnd ?? "07:00",
   });
+  /**
+   * The Workspace tab's three defaults were uncontrolled: "Week starts on"
+   * and "Default reply control" held a value only in the browser form and
+   * "Default topic tag" was a plain input, so every change was gone on the
+   * next reload while the screen still showed the old one, and the calendar
+   * opened on Sunday under a label that read Monday. They are stored here
+   * now, written to the store by the two save buttons below, and read by the
+   * calendar grids and the composer.
+   */
+  const [defaults, setDefaults] = useState(() => settings.defaults ?? WORKSPACE_DEFAULTS);
 
   /**
    * Both save buttons below only raised a toast: the form was local state, so
@@ -79,8 +104,44 @@ export default function SettingsPage() {
       return;
     }
     updateUser({ workspace });
+    updateSettings({
+      defaults: { ...(settings.defaults ?? WORKSPACE_DEFAULTS), weekStartsOn: defaults.weekStartsOn },
+    });
     setProfile({ ...profile, workspace });
     toast({ title: "Workspace saved", body: workspace, tone: "ok" });
+  }
+
+  function saveDefaults() {
+    const defaultTag = defaults.defaultTag.trim().replace(/^#/, "");
+    if (!defaultTag) {
+      toast({
+        title: "Default topic tag required",
+        body: "A post saved without a tag of its own gets this one.",
+        tone: "warn",
+      });
+      return;
+    }
+    if (defaultTag.length > 50) {
+      toast({
+        title: "Tag is too long",
+        body: "Topic tags are capped at 50 characters.",
+        tone: "warn",
+      });
+      return;
+    }
+    updateSettings({
+      defaults: {
+        ...(settings.defaults ?? WORKSPACE_DEFAULTS),
+        replyControl: defaults.replyControl,
+        defaultTag,
+      },
+    });
+    setDefaults({ ...defaults, defaultTag });
+    toast({
+      title: "Publishing defaults saved",
+      body: `Who can reply: ${REPLY_LABELS[defaults.replyControl]}. Posts with no tag get #${defaultTag}.`,
+      tone: "ok",
+    });
   }
 
   function saveNotifications() {
@@ -214,10 +275,17 @@ export default function SettingsPage() {
                 ))}
               </select>
             </Field>
-            <Field label="Week starts on">
-              <select className="select" defaultValue="Monday">
-                <option>Monday</option>
-                <option>Sunday</option>
+            <Field label="Week starts on" hint="The calendar month and week grids open on this day.">
+              <select
+                className="select"
+                value={defaults.weekStartsOn}
+                onChange={(e) => setDefaults({ ...defaults, weekStartsOn: e.target.value as WeekStart })}
+              >
+                {(Object.keys(WEEK_LABELS) as WeekStart[]).map((w) => (
+                  <option key={w} value={w}>
+                    {WEEK_LABELS[w]}
+                  </option>
+                ))}
               </select>
             </Field>
             <Button variant="brand" onClick={saveWorkspace}>
@@ -228,15 +296,24 @@ export default function SettingsPage() {
           <Card className="flex flex-col gap-4">
             <SectionHeader title="Publishing defaults" />
             <Field label="Default reply control" hint="Who can reply to posts from this workspace.">
-              <select className="select" defaultValue="everyone">
-                <option value="everyone">Everyone</option>
-                <option value="accounts_you_follow">Accounts you follow</option>
-                <option value="followers_only">Followers only</option>
-                <option value="mentioned_only">Mentioned only</option>
+              <select
+                className="select"
+                value={defaults.replyControl}
+                onChange={(e) => setDefaults({ ...defaults, replyControl: e.target.value as ReplyControl })}
+              >
+                {(Object.keys(REPLY_LABELS) as ReplyControl[]).map((r) => (
+                  <option key={r} value={r}>
+                    {REPLY_LABELS[r]}
+                  </option>
+                ))}
               </select>
             </Field>
             <Field label="Default topic tag" hint="Attached when a post has no tag of its own.">
-              <input className="input" defaultValue="buildinpublic" />
+              <input
+                className="input"
+                value={defaults.defaultTag}
+                onChange={(e) => setDefaults({ ...defaults, defaultTag: e.target.value })}
+              />
             </Field>
             <Switch
               checked={settings.guardrails.requireApproval}
@@ -244,6 +321,9 @@ export default function SettingsPage() {
               label="Require approval for new drafts"
               description="Applies to every teammate except owners."
             />
+            <Button variant="brand" onClick={saveDefaults}>
+              Save defaults
+            </Button>
           </Card>
         </div>
       )}

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, Plus, Trash2 } from "lucide-react";
 import { Button, Card, Chip, Field, Modal, SectionHeader, StatusPill, Switch, Tabs } from "@/components/ui";
 import { useStore } from "@/lib/store";
+import { WORKSPACE_DEFAULTS } from "@/lib/seed";
 import { cn, DAY_LABELS, DAY_SHORT, fmtTime, nextDateAtTime } from "@/lib/utils";
 import type { Post, Slot } from "@/lib/types";
 
@@ -25,15 +26,19 @@ function statusDotColor(status: Post["status"]) {
 function startOfMonth(d: Date) {
   return new Date(d.getFullYear(), d.getMonth(), 1);
 }
-function startOfWeek(d: Date) {
+/**
+ * First day of the week that holds `d`. `weekStart` is a JS weekday index
+ * (0 = Sunday), so the grid can open on a Monday or a Sunday.
+ */
+function startOfWeek(d: Date, weekStart: number) {
   const x = new Date(d);
   x.setHours(0, 0, 0, 0);
-  x.setDate(x.getDate() - x.getDay());
+  x.setDate(x.getDate() - ((x.getDay() - weekStart + 7) % 7));
   return x;
 }
 
 export default function CalendarPage() {
-  const { posts, slots, reschedule, toggleSlot, deleteSlot, addSlot, toast } = useStore();
+  const { posts, slots, reschedule, toggleSlot, deleteSlot, addSlot, toast, settings } = useStore();
   const [view, setView] = useState("month");
   const [cursor, setCursor] = useState(new Date());
   const [dragId, setDragId] = useState<string | null>(null);
@@ -58,24 +63,32 @@ export default function CalendarPage() {
     return map;
   }, [posts]);
 
+  /**
+   * The Workspace tab's "Week starts on" default decides which weekday the
+   * month and week grids open on. It used to save nothing, so both grids
+   * always opened on Sunday while the form read Monday.
+   */
+  const weekStart = (settings.defaults ?? WORKSPACE_DEFAULTS).weekStartsOn === "sunday" ? 0 : 1;
+  const dayColumns = [...DAY_LABELS.slice(weekStart), ...DAY_LABELS.slice(0, weekStart)];
+
   const monthDays = useMemo(() => {
     const first = startOfMonth(cursor);
-    const gridStart = startOfWeek(first);
+    const gridStart = startOfWeek(first, weekStart);
     return Array.from({ length: 42 }, (_, i) => {
       const d = new Date(gridStart);
       d.setDate(gridStart.getDate() + i);
       return d;
     });
-  }, [cursor]);
+  }, [cursor, weekStart]);
 
   const weekDays = useMemo(() => {
-    const s = startOfWeek(cursor);
+    const s = startOfWeek(cursor, weekStart);
     return Array.from({ length: 7 }, (_, i) => {
       const d = new Date(s);
       d.setDate(s.getDate() + i);
       return d;
     });
-  }, [cursor]);
+  }, [cursor, weekStart]);
 
   function moveTo(day: Date, post: Post) {
     const old = new Date(post.scheduledAt ?? Date.now());
@@ -152,7 +165,7 @@ export default function CalendarPage() {
           {view === "month" && (
             <Card className="overflow-hidden p-0">
               <div className="grid grid-cols-7 border-b border-border bg-muted/60">
-                {DAY_LABELS.map((d) => (
+                {dayColumns.map((d) => (
                   <div key={d} className="px-1.5 py-2 text-center text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
                     <span className="hidden sm:inline">{d}</span>
                     <span className="sm:hidden">{d.slice(0, 1)}</span>

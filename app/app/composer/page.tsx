@@ -22,11 +22,20 @@ import {
 import { Button, Card, Chip, Field, SectionHeader, Tabs } from "@/components/ui";
 import { PostPreview } from "@/components/post-preview";
 import { useStore } from "@/lib/store";
+import { WORKSPACE_DEFAULTS } from "@/lib/seed";
 import { charBudget, localInputValue, nextDateAtTime, parseLocalInput, uid } from "@/lib/utils";
-import type { Post } from "@/lib/types";
+import type { Post, ReplyControl } from "@/lib/types";
+
+/** How the workspace reply-control default reads on the post that will go out. */
+const REPLY_CAPTION: Record<ReplyControl, string> = {
+  everyone: "Everyone",
+  accounts_you_follow: "Accounts you follow",
+  followers_only: "Followers only",
+  mentioned_only: "Mentioned only",
+};
 
 export default function ComposerPage() {
-  const { slots, user, savePost, toast, generateDrafts, pool } = useStore();
+  const { slots, user, savePost, toast, generateDrafts, pool, settings } = useStore();
   const router = useRouter();
 
   const [mode, setMode] = useState("write");
@@ -46,6 +55,18 @@ export default function ComposerPage() {
   const budget = charBudget(text);
   const activeSlot = slots.find((s) => s.id === slotId);
 
+  /**
+   * The Workspace tab's "Default topic tag" arrives here: a post saved with
+   * no tag of its own carries it, and the live preview already shows the tag
+   * the post will leave with. The reply-control default is shown beside the
+   * preview for the same reason - it is what every post from this workspace
+   * publishes with.
+   */
+  const workspaceDefaults = settings.defaults ?? WORKSPACE_DEFAULTS;
+  const defaultTag = workspaceDefaults.defaultTag.trim().replace(/^#/, "");
+  const effectiveTags = tags.length > 0 ? tags : defaultTag ? [defaultTag] : [];
+  const previewTags = text.trim() ? effectiveTags : tags;
+
   const customTime = useMemo(() => parseLocalInput(when), [when]);
   // A cleared datetime-local field yields "" -> Invalid Date -> toISOString() throws
   // during render, which takes the whole page down. Keep the resolved time always
@@ -63,7 +84,7 @@ export default function ComposerPage() {
       id: `p_${uid()}`,
       text,
       thread,
-      tags,
+      tags: effectiveTags,
       mediaUrl: media,
       linkUrl: link || null,
       firstComment: firstComment || null,
@@ -270,6 +291,12 @@ export default function ComposerPage() {
                     ))}
                   </div>
                 )}
+                {tags.length === 0 && defaultTag && (
+                  <p className="mt-3 text-[11.5px] text-muted-foreground">
+                    Workspace default <span className="font-semibold">#{defaultTag}</span> is attached unless you
+                    add a tag of your own.
+                  </p>
+                )}
               </div>
             )}
 
@@ -475,9 +502,13 @@ export default function ComposerPage() {
           <Card className="flex flex-col gap-3">
             <SectionHeader title="Live preview" subtitle="Exactly how it renders on Threads" />
             <PostPreview
-              post={{ text, thread, tags, mediaUrl: media, linkUrl: link || null, firstComment: firstComment || null }}
+              post={{ text, thread, tags: previewTags, mediaUrl: media, linkUrl: link || null, firstComment: firstComment || null }}
               name={user?.name ?? "Adib | builder & trader"}
             />
+            <p className="px-1 text-[11.5px] text-muted-foreground">
+              Who can reply: <span className="font-semibold">{REPLY_CAPTION[workspaceDefaults.replyControl]}</span>{" "}
+              (workspace default)
+            </p>
           </Card>
 
           <Card className="flex flex-col gap-3">
