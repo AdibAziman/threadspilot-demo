@@ -113,10 +113,24 @@ type Ctx = State & {
   setTheme: (theme: Settings["theme"]) => void;
   connectThreads: () => Promise<void>;
   refreshToken: () => void;
+  updateConnection: (next: Partial<Connection>) => void;
+  rotateApiKey: () => string;
   generateDrafts: (count: number) => Promise<string[]>;
 };
 
 const StoreContext = createContext<Ctx | null>(null);
+
+/**
+ * A 28-character key body: the length the Connections card already masked
+ * (tp_live_ + 12 dots + the last four), so a rotated key masks the same way
+ * the seed key does. Crypto when the browser exposes it.
+ */
+function newApiKey() {
+  const bytes = new Uint8Array(14);
+  if (typeof crypto !== "undefined" && "getRandomValues" in crypto) crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return `tp_live_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
 
 function persist(state: State) {
   if (typeof window === "undefined") return;
@@ -514,6 +528,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           },
         }));
         toast({ title: "Token refreshed", body: "Valid for another 60 days.", tone: "ok" });
+      },
+      /**
+       * The Connections card's two writes. The endpoint was an uncontrolled
+       * defaultValue and Rotate raised a toast without changing anything, so
+       * a typed URL and a rotated key never reached the store.
+       */
+      updateConnection: (next) =>
+        patch((s) => ({ ...s, connection: { ...s.connection, ...next } })),
+      rotateApiKey: () => {
+        const next = newApiKey();
+        patch((s) => ({ ...s, connection: { ...s.connection, apiKey: next } }));
+        logActivity("Connection", "rotated the API key", `ends in ${next.slice(-4)}`);
+        return next;
       },
       generateDrafts: async (count) => {
         await new Promise((r) => setTimeout(r, 1100));

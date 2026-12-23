@@ -97,6 +97,10 @@ export type Connection = {
   postQuotaTotal: number;
   replyQuotaUsed: number;
   replyQuotaTotal: number;
+  /** Endpoint the integration posts published and failed events to. Optional: older payloads predate it. */
+  webhookUrl?: string;
+  /** Integration key, rotated from the Connections card. Optional for the same reason. */
+  apiKey?: string;
   health: "healthy" | "warning" | "error";
 };
 

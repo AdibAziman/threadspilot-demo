@@ -35,6 +35,14 @@ export const DEMO_USER: User = {
   bio: "Builder. XAUUSD trader. Writing about systems that ship.",
 };
 
+/**
+ * The Webhooks & keys card's defaults. Exported because a payload written
+ * before the card was persisted has neither field yet and must still show the
+ * endpoint and the key tail it always showed.
+ */
+export const DEFAULT_WEBHOOK_URL = "https://hooks.your-studio.my/threadspilot";
+export const DEFAULT_API_KEY = "tp_live_8f3a91c4d72e4b06a1d5c9e84f21";
+
 export const CONNECTION: Connection = {
   connected: true,
   handle: "@adib.builds",
@@ -47,6 +55,8 @@ export const CONNECTION: Connection = {
   postQuotaTotal: 250,
   replyQuotaUsed: 143,
   replyQuotaTotal: 1000,
+  webhookUrl: DEFAULT_WEBHOOK_URL,
+  apiKey: DEFAULT_API_KEY,
   health: "healthy",
 };
 

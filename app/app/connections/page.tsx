@@ -15,6 +15,7 @@ import {
 import { Button, Card, Chip, Field, SectionHeader, Switch } from "@/components/ui";
 import { Gauge } from "@/components/charts";
 import { useStore } from "@/lib/store";
+import { DEFAULT_API_KEY, DEFAULT_WEBHOOK_URL } from "@/lib/seed";
 import { fmtDateTime, relTime } from "@/lib/utils";
 
 const SCOPES = [
@@ -35,8 +36,70 @@ const ROADMAP = [
 ];
 
 export default function ConnectionsPage() {
-  const { connection, connectThreads, refreshToken, toast, settings, updateSettings } = useStore();
+  const { connection, connectThreads, refreshToken, toast, settings, updateSettings, updateConnection, rotateApiKey } =
+    useStore();
   const [connecting, setConnecting] = useState(false);
+  /**
+   * The Webhooks & keys card promised two things it did not do: the endpoint
+   * was an uncontrolled defaultValue, so a typed URL was gone on the next
+   * reload, and Rotate raised "New key copied to clipboard." without minting a
+   * key, storing one or touching the clipboard while the field kept printing
+   * the same hardcoded tail. The endpoint is held here and written by the
+   * Save button beside it; Rotate mints a key, writes it to the store, copies it
+   * when the browser allows, and prints the new key once in full under the
+   * field (the field itself stays masked, so the key is readable at every
+   * width instead of being cut off inside a 36-character input).
+   */
+  const [webhook, setWebhook] = useState(connection.webhookUrl ?? DEFAULT_WEBHOOK_URL);
+  const [revealedKey, setRevealedKey] = useState<string | null>(null);
+  const apiKey = connection.apiKey ?? DEFAULT_API_KEY;
+  const apiKeyMask = `${apiKey.slice(0, 8)}${"•".repeat(12)}${apiKey.slice(-4)}`;
+
+  function saveWebhook() {
+    const url = webhook.trim();
+    if (!url) {
+      toast({
+        title: "Webhook endpoint required",
+        body: "Post-published and post-failed events have nowhere to go.",
+        tone: "warn",
+      });
+      return;
+    }
+    if (!/^https:\/\//i.test(url)) {
+      toast({
+        title: "Webhook must be an https URL",
+        body: "Both events are signed; plain http is refused.",
+        tone: "warn",
+      });
+      return;
+    }
+    updateConnection({ webhookUrl: url });
+    setWebhook(url);
+    toast({
+      title: "Webhook saved",
+      body: "Post-published and post-failed events go to this endpoint.",
+      tone: "ok",
+    });
+  }
+
+  async function rotateKey() {
+    const next = rotateApiKey();
+    setRevealedKey(next);
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(next);
+      copied = true;
+    } catch {
+      /* clipboard is blocked outside a secure context — the block below still shows the key */
+    }
+    toast({
+      title: "Key rotated",
+      body: copied
+        ? "The old key stopped working. The new one is on your clipboard and below."
+        : "The old key stopped working. Copy the new key shown below.",
+      tone: "ok",
+    });
+  }
 
   const daysLeft = Math.max(
     0,
@@ -227,22 +290,38 @@ export default function ConnectionsPage() {
           <Card className="flex flex-col gap-3">
             <SectionHeader title="Webhooks & keys" subtitle="For your own integrations" />
             <Field label="Webhook endpoint" hint="Post-published and post-failed events.">
-              <div className="flex items-center gap-2">
-                <Webhook className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <input className="input" defaultValue="https://hooks.your-studio.my/threadspilot" />
+              <div className="flex gap-2">
+                <div className="flex flex-1 items-center gap-2">
+                  <Webhook className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <input className="input" value={webhook} onChange={(e) => setWebhook(e.target.value)} />
+                </div>
+                <Button variant="outline" aria-label="Save webhook endpoint" onClick={saveWebhook}>
+                  Save
+                </Button>
               </div>
             </Field>
             <Field label="API key" hint="Rotate anytime. Old keys stop working immediately.">
               <div className="flex gap-2">
                 <div className="flex flex-1 items-center gap-2">
                   <KeyRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <input className="input font-mono" readOnly value="tp_live_••••••••••••4f21" />
+                  <input className="input font-mono" readOnly value={apiKeyMask} />
                 </div>
-                <Button variant="outline" onClick={() => toast({ title: "Key rotated", body: "New key copied to clipboard.", tone: "ok" })}>
+                <Button variant="outline" onClick={rotateKey}>
                   Rotate
                 </Button>
               </div>
             </Field>
+            {revealedKey && (
+              <div className="rounded-xl border border-dashed border-border p-3">
+                <p className="text-[12px] font-semibold text-foreground">New API key</p>
+                <code className="mt-1 block break-all rounded bg-muted p-2 font-mono text-[11.5px]">
+                  {revealedKey}
+                </code>
+                <p className="mt-2 text-[11.5px] text-muted-foreground">
+                  Copy it now. The full key is shown only until you leave this page.
+                </p>
+              </div>
+            )}
             <Switch
               checked={settings.notifications.publishFailed}
               onChange={(v) => updateSettings({ notifications: { ...settings.notifications, publishFailed: v } })}
