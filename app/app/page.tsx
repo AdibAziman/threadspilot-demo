@@ -447,7 +447,7 @@ export default function DashboardPage() {
         <Card interactive className="flex items-center gap-3">
           <Eye className="size-4 text-[var(--primary)]" aria-hidden />
           <div>
-            <p className="text-[13px] font-semibold">{(stats.views / 1000).toFixed(1)}k impressions</p>
+            <p className="text-[13px] font-semibold">{(stats.views / 1000).toFixed(1)}k post views</p>
             <p className="text-[11.5px] text-muted-foreground">Across published posts</p>
           </div>
         </Card>

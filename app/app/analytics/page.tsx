@@ -56,6 +56,13 @@ export default function AnalyticsPage() {
       delta: value - (i === 0 ? base : followers[i - 1]),
     }));
     const best = deltas.reduce((a, b) => (b.delta > a.delta ? b : a), { label: labels[0] ?? "", delta: 0 });
+    // The reach series is the account's weekly impressions - the same numbers
+    // the dashboard prints as "impressions this week" - so the Impressions tile
+    // sums this window of it and reads the same bars the chart below draws.
+    // A prior window is only a fair comparison when the series holds a full
+    // window of the same length before this one.
+    const reachTotal = reach.reduce((a, v) => a + v, 0);
+    const priorReach = windowStart >= weeks ? analytics.reach.slice(windowStart - weeks, windowStart) : [];
     return {
       followers,
       labels,
@@ -64,15 +71,20 @@ export default function AnalyticsPage() {
       startingFollowers: base,
       best,
       peakReach: Math.max(...reach),
+      reachTotal,
+      priorReachWeeks: priorReach.length,
+      priorReachTotal: priorReach.reduce((a, v) => a + v, 0),
     };
-  }, [analytics.followers, analytics.dayLabels, analytics.reach, windowStart]);
+  }, [analytics.followers, analytics.dayLabels, analytics.reach, windowStart, weeks]);
 
+  // Likes, replies and reposts are summed from the posts published inside the
+  // window; impressions are not, because a post's views accumulate forever and
+  // would contradict the weekly reach series drawn under the tiles.
   const totals = useMemo(() => {
     const likes = published.reduce((a, p) => a + (p.metrics?.likes ?? 0), 0);
     const replies = published.reduce((a, p) => a + (p.metrics?.replies ?? 0), 0);
     const reposts = published.reduce((a, p) => a + (p.metrics?.reposts ?? 0), 0);
-    const views = published.reduce((a, p) => a + (p.metrics?.views ?? 0), 0);
-    return { likes, replies, reposts, views };
+    return { likes, replies, reposts };
   }, [published]);
 
   const previousTotals = useMemo(() => {
@@ -81,9 +93,8 @@ export default function AnalyticsPage() {
         likes: acc.likes + (p.metrics?.likes ?? 0),
         replies: acc.replies + (p.metrics?.replies ?? 0),
         reposts: acc.reposts + (p.metrics?.reposts ?? 0),
-        views: acc.views + (p.metrics?.views ?? 0),
       }),
-      { likes: 0, replies: 0, reposts: 0, views: 0 }
+      { likes: 0, replies: 0, reposts: 0 }
     );
   }, [previousPublished]);
 
@@ -168,12 +179,16 @@ export default function AnalyticsPage() {
         />
         <Kpi
           label="Impressions"
-          value={`${(totals.views / 1000).toFixed(1)}k`}
-          delta={pctDelta(totals.views, previousTotals.views)}
+          value={`${(windowMetrics.reachTotal / 1000).toFixed(1)}k`}
+          delta={
+            windowMetrics.priorReachWeeks === weeks
+              ? pctDelta(windowMetrics.reachTotal, windowMetrics.priorReachTotal)
+              : undefined
+          }
           hint={
-            previousPublished.length === 0
-              ? "published posts only"
-              : `vs ${previousTotals.views.toLocaleString()} in the prior ${weeks} weeks`
+            windowMetrics.priorReachWeeks === weeks
+              ? `vs ${windowMetrics.priorReachTotal.toLocaleString()} in the prior ${weeks} weeks`
+              : `Rolling ${weeks} weeks`
           }
           icon={<Eye className="size-4" aria-hidden />}
         />
@@ -218,7 +233,7 @@ export default function AnalyticsPage() {
         </Card>
 
         <Card className="min-w-0 flex flex-col gap-3">
-          <SectionHeader title="Reach by week" subtitle="Impressions, published posts" />
+          <SectionHeader title="Reach by week" subtitle="Impressions per week, all posts" />
           <BarTrend
             values={windowMetrics.reach}
             labels={windowMetrics.labels}
@@ -269,7 +284,7 @@ export default function AnalyticsPage() {
       <Card className="flex flex-col gap-3">
         <SectionHeader
           title="Top posts"
-          subtitle="Sorted by impressions"
+          subtitle="Sorted by views"
           right={<Chip tone="accent">{published.length} published</Chip>}
         />
         <div className="overflow-x-auto scroll-thin">
@@ -316,10 +331,10 @@ export default function AnalyticsPage() {
         <div className="flex flex-wrap gap-3 text-[12px] text-muted-foreground">
           <span className="flex items-center gap-1.5">
             <Repeat2 className="size-3.5" aria-hidden />
-            {totals.reposts.toLocaleString()} reposts across all posts
+            {totals.reposts.toLocaleString()} reposts on posts published in the last {weeks} weeks
           </span>
           <span>·</span>
-          <span>Data refreshes every 30 minutes</span>
+          <span>Sample data, not live Threads insights</span>
           <span>·</span>
           <span>Revenue and ad spend are not tracked in this demo</span>
         </div>
