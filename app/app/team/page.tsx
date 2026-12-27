@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Check, Crown, Mail, ShieldCheck, Trash2, UserPlus, X } from "lucide-react";
 import { Avatar, Button, Card, Chip, Field, Modal, SectionHeader } from "@/components/ui";
 import { useStore } from "@/lib/store";
-import { cn } from "@/lib/utils";
+import { cn, TZ } from "@/lib/utils";
 import type { TeamMember } from "@/lib/types";
 
 const ROLES: TeamMember["role"][] = ["Owner", "Editor", "Approver", "Viewer"];
@@ -19,7 +19,9 @@ const MATRIX = [
 ];
 
 export default function TeamPage() {
-  const { team, inviteMember, removeMember, posts, toast } = useStore();
+  const { team, inviteMember, removeMember, posts, toast, settings } = useStore();
+  /** The Workspace tab's Timezone, which the approval dates are read in. */
+  const tz = settings.timezone || TZ;
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", role: "Editor" as TeamMember["role"] });
 
@@ -148,7 +150,7 @@ export default function TeamPage() {
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-[11.5px] text-muted-foreground">
                     <span>by {p.author}</span>
                     <span>·</span>
-                    <span>waiting since {new Date(p.createdAt).toLocaleDateString("en-GB")}</span>
+                    <span>waiting since {new Date(p.createdAt).toLocaleDateString("en-GB", { timeZone: tz })}</span>
                   </div>
                 </li>
               ))}

@@ -5,7 +5,19 @@ import { CalendarDays, ChevronLeft, ChevronRight, Clock, Plus, Trash2 } from "lu
 import { Button, Card, Chip, Field, Modal, SectionHeader, StatusPill, Switch, Tabs } from "@/components/ui";
 import { useStore } from "@/lib/store";
 import { WORKSPACE_DEFAULTS } from "@/lib/seed";
-import { cn, DAY_LABELS, DAY_SHORT, fmtTime, nextDateAtTime } from "@/lib/utils";
+import {
+  cn,
+  DAY_LABELS,
+  DAY_SHORT,
+  dateFromKey,
+  dateKey,
+  dayKey,
+  fmtTime,
+  nextDateAtTime,
+  parseLocalInput,
+  TZ,
+  wallTime,
+} from "@/lib/utils";
 import type { Post, Slot } from "@/lib/types";
 
 const CATEGORIES = ["Build log", "Trading", "Client work", "Opinion", "Lesson", "Announcement"];
@@ -51,17 +63,19 @@ export default function CalendarPage() {
   // and open the whole day in a sheet instead.
   const [dayOpen, setDayOpen] = useState<string | null>(null);
   const [draft, setDraft] = useState({ label: "", time: "18:00", days: [1, 3, 5] as number[], category: CATEGORIES[0] });
+  /** The Workspace tab's Timezone: which zone a post's date and time are read in. */
+  const tz = settings.timezone || TZ;
 
   const byDay = useMemo(() => {
     const map = new Map<string, Post[]>();
     posts.forEach((p) => {
       if (!p.scheduledAt) return;
-      const k = new Date(p.scheduledAt).toDateString();
+      const k = dayKey(p.scheduledAt, tz);
       map.set(k, [...(map.get(k) ?? []), p]);
     });
     map.forEach((v) => v.sort((a, b) => new Date(a.scheduledAt!).getTime() - new Date(b.scheduledAt!).getTime()));
     return map;
-  }, [posts]);
+  }, [posts, tz]);
 
   /**
    * The Workspace tab's "Week starts on" default decides which weekday the
@@ -90,11 +104,15 @@ export default function CalendarPage() {
     });
   }, [cursor, weekStart]);
 
+  /**
+   * Move a post to another calendar day and keep the time of day the user
+   * reads, which is wall-clock time in the workspace zone rather than the
+   * browser's.
+   */
   function moveTo(day: Date, post: Post) {
-    const old = new Date(post.scheduledAt ?? Date.now());
-    const next = new Date(day);
-    next.setHours(old.getHours(), old.getMinutes(), 0, 0);
-    reschedule(post.id, next.toISOString());
+    const time = wallTime(post.scheduledAt ?? new Date().toISOString(), tz);
+    const next = parseLocalInput(`${dateKey(day)}T${time}`, tz);
+    if (next) reschedule(post.id, next.toISOString());
   }
 
   function onDrop(day: Date) {
@@ -106,21 +124,14 @@ export default function CalendarPage() {
   }
 
   function openReschedule(post: Post) {
-    const scheduled = new Date(post.scheduledAt ?? Date.now());
     setReschedulePost(post);
-    setRescheduleDate(
-      scheduled.toLocaleDateString("en-CA", {
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        timeZone: "Asia/Kuala_Lumpur",
-      })
-    );
+    setRescheduleDate(dayKey(post.scheduledAt ?? new Date().toISOString(), tz));
   }
 
   const monthLabel = cursor.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const todayKey = dayKey(new Date().toISOString(), tz);
 
-  const sheetDay = dayOpen ? new Date(dayOpen) : null;
+  const sheetDay = dayOpen ? dateFromKey(dayOpen) : null;
   const sheetPosts = dayOpen ? byDay.get(dayOpen) ?? [] : [];
 
   return (
@@ -174,10 +185,10 @@ export default function CalendarPage() {
               </div>
               <div className="grid grid-cols-7">
                 {monthDays.map((d, i) => {
-                  const key = d.toDateString();
+                  const key = dateKey(d);
                   const items = byDay.get(key) ?? [];
                   const isMonth = d.getMonth() === cursor.getMonth();
-                  const isToday = d.toDateString() === new Date().toDateString();
+                  const isToday = key === todayKey;
                   return (
                     <div
                       key={i}
@@ -248,7 +259,7 @@ export default function CalendarPage() {
                               onDragStart={() => setDragId(p.id)}
                               onDragEnd={() => setDragId(null)}
                               onClick={() => openReschedule(p)}
-                              aria-label={`Reschedule ${fmtTime(p.scheduledAt!)} post: ${p.text.slice(0, 60)}`}
+                              aria-label={`Reschedule ${fmtTime(p.scheduledAt!, tz)} post: ${p.text.slice(0, 60)}`}
                               className={cn(
                                 "w-full cursor-grab rounded-md border-l-[3px] px-1.5 py-1 text-left text-[10.5px] leading-tight transition-opacity duration-150 active:cursor-grabbing",
                                 dragId === p.id && "opacity-50",
@@ -260,9 +271,9 @@ export default function CalendarPage() {
                                       ? "border-l-[var(--warn)] bg-[color-mix(in_srgb,var(--warn)_12%,transparent)]"
                                       : "border-l-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_10%,transparent)]"
                               )}
-                              title={`${fmtTime(p.scheduledAt!)} · ${p.text.slice(0, 60)}`}
+                              title={`${fmtTime(p.scheduledAt!, tz)} · ${p.text.slice(0, 60)}`}
                             >
-                              <span className="font-mono font-bold">{fmtTime(p.scheduledAt!)}</span>{" "}
+                              <span className="font-mono font-bold">{fmtTime(p.scheduledAt!, tz)}</span>{" "}
                               <span className="line-clamp-2">{p.text.slice(0, 46)}</span>
                             </button>
                           </li>
@@ -289,7 +300,7 @@ export default function CalendarPage() {
               </div>
               <div className="grid grid-cols-7">
                 {weekDays.map((d) => {
-                  const key = d.toDateString();
+                  const key = dateKey(d);
                   const items = byDay.get(key) ?? [];
                   return (
                     <div
@@ -312,11 +323,11 @@ export default function CalendarPage() {
                               onDragStart={() => setDragId(p.id)}
                               onDragEnd={() => setDragId(null)}
                               onClick={() => openReschedule(p)}
-                              aria-label={`Reschedule ${fmtTime(p.scheduledAt!)} post: ${p.text.slice(0, 60)}`}
+                              aria-label={`Reschedule ${fmtTime(p.scheduledAt!, tz)} post: ${p.text.slice(0, 60)}`}
                               className="w-full cursor-grab rounded-lg border border-border bg-background p-1.5 text-left text-[11px] leading-tight active:cursor-grabbing"
                             >
                               <span className="font-mono font-bold text-[var(--accent)]">
-                                {fmtTime(p.scheduledAt!)}
+                                {fmtTime(p.scheduledAt!, tz)}
                               </span>
                               <p className="mt-0.5 line-clamp-3">{p.text.slice(0, 70)}</p>
                             </button>
@@ -350,11 +361,11 @@ export default function CalendarPage() {
                       {new Date(p.scheduledAt!).toLocaleDateString("en-GB", {
                         day: "2-digit",
                         month: "short",
-                        timeZone: "Asia/Kuala_Lumpur",
+                        timeZone: tz,
                       })}
                     </span>
                     <span className="hidden w-12 shrink-0 font-mono text-[12px] sm:block">
-                      {fmtTime(p.scheduledAt!)}
+                      {fmtTime(p.scheduledAt!, tz)}
                     </span>
                     <p className="min-w-0 flex-1 line-clamp-1 text-[13px]">{p.text}</p>
                     <StatusPill status={p.status} />
@@ -415,11 +426,11 @@ export default function CalendarPage() {
                     <Switch checked={s.enabled} onChange={() => toggleSlot(s.id)} label="Active" />
                   </div>
                   <p className="mt-2 text-[11px] text-muted-foreground">
-                    Next run {nextDateAtTime(s.time, s.days).toLocaleString("en-GB", {
+                    Next run {nextDateAtTime(s.time, s.days, tz).toLocaleString("en-GB", {
                       weekday: "short",
                       hour: "2-digit",
                       minute: "2-digit",
-                      timeZone: "Asia/Kuala_Lumpur",
+                      timeZone: tz,
                     })}
                   </p>
                 </li>
@@ -477,7 +488,7 @@ export default function CalendarPage() {
               >
                 <span className="flex w-full items-center justify-between gap-2">
                   <span className="font-mono text-[12px] font-bold text-[var(--accent)]">
-                    {fmtTime(p.scheduledAt!)}
+                    {fmtTime(p.scheduledAt!, tz)}
                   </span>
                   <StatusPill status={p.status} />
                 </span>
@@ -525,7 +536,7 @@ export default function CalendarPage() {
       >
         <Field
           label="New date"
-          hint={reschedulePost ? `Posting time stays ${fmtTime(reschedulePost.scheduledAt!)}` : undefined}
+          hint={reschedulePost ? `Posting time stays ${fmtTime(reschedulePost.scheduledAt!, tz)}` : undefined}
         >
           <input
             type="date"

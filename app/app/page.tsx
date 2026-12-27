@@ -21,7 +21,7 @@ import { Button, Card, Chip, Kpi, Progress, SectionHeader, StatusPill } from "@/
 import { Heatmap, Sparkline } from "@/components/charts";
 import { PostRow, QuotaBar } from "@/components/post-preview";
 import { useStore } from "@/lib/store";
-import { countdown, DAY_LABELS, fmtDateTime, pctDelta, relTime, trimNumber } from "@/lib/utils";
+import { countdown, DAY_LABELS, fmtDateTime, pctDelta, relTime, TZ, trimNumber } from "@/lib/utils";
 
 const KPI_WINDOW_MS = 30 * 86400000;
 
@@ -52,7 +52,9 @@ function listWords(items: string[]) {
 }
 
 export default function DashboardPage() {
-  const { posts, slots, activity, analytics, connection, user, inbox } = useStore();
+  const { posts, slots, activity, analytics, connection, user, inbox, settings } = useStore();
+  /** The Workspace tab's Timezone, which the dates on this screen are read in. */
+  const tz = settings.timezone || TZ;
 
   const stats = useMemo(() => {
     const published = posts.filter((p) => p.status === "published");
@@ -140,7 +142,7 @@ export default function DashboardPage() {
               weekday: "long",
               day: "numeric",
               month: "long",
-              timeZone: "Asia/Kuala_Lumpur",
+              timeZone: tz,
             })}{" "}
             · {slots.filter((s) => s.enabled).length} active slots ·{" "}
             {stats.scheduled.length} posts queued
@@ -382,7 +384,7 @@ export default function DashboardPage() {
                         <div className="flex flex-col items-end gap-1">
                           <Chip tone="brand">{p.author}</Chip>
                           <span className="text-[11px] text-muted-foreground">
-                            {fmtDateTime(p.scheduledAt!)}
+                            {fmtDateTime(p.scheduledAt!, tz)}
                           </span>
                         </div>
                       }

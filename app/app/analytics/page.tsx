@@ -5,7 +5,7 @@ import { Download, Eye, Heart, MessageCircle, Repeat2, TrendingUp, Users } from 
 import { Button, Card, Chip, Kpi, SectionHeader, StatusPill, Tabs } from "@/components/ui";
 import { BarTrend, Donut, HBar, Heatmap, Sparkline } from "@/components/charts";
 import { useStore } from "@/lib/store";
-import { fmtDate, pctDelta } from "@/lib/utils";
+import { fmtDate, pctDelta, TZ } from "@/lib/utils";
 
 const RANGES = [
   { id: "4", label: "4 weeks" },
@@ -14,7 +14,9 @@ const RANGES = [
 ];
 
 export default function AnalyticsPage() {
-  const { analytics, posts, connection, toast } = useStore();
+  const { analytics, posts, connection, toast, settings } = useStore();
+  /** The Workspace tab's Timezone, which the Top posts date column is read in. */
+  const tz = settings.timezone || TZ;
   const [range, setRange] = useState("14");
 
   // The weekly series is the only history this demo has, so the range control
@@ -313,7 +315,7 @@ export default function AnalyticsPage() {
                     <p className="line-clamp-1 font-medium">{p.text}</p>
                   </td>
                   <td className="py-3 pr-3 text-[12px] text-muted-foreground">
-                    {p.publishedAt ? fmtDate(p.publishedAt) : "—"}
+                    {p.publishedAt ? fmtDate(p.publishedAt, tz) : "—"}
                   </td>
                   <td className="py-3 pr-3 text-right font-semibold tabular-nums">
                     {p.metrics?.views.toLocaleString()}

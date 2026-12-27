@@ -16,7 +16,7 @@ import { Button, Card, Chip, Field, SectionHeader, Switch } from "@/components/u
 import { Gauge } from "@/components/charts";
 import { useStore } from "@/lib/store";
 import { DEFAULT_API_KEY, DEFAULT_WEBHOOK_URL } from "@/lib/seed";
-import { fmtDateTime, relTime } from "@/lib/utils";
+import { fmtDateTime, relTime, TZ } from "@/lib/utils";
 
 const SCOPES = [
   { id: "threads_basic", label: "threads_basic", use: "Read your profile and handle" },
@@ -38,6 +38,8 @@ const ROADMAP = [
 export default function ConnectionsPage() {
   const { connection, connectThreads, refreshToken, toast, settings, updateSettings, updateConnection, rotateApiKey } =
     useStore();
+  /** The Workspace tab's Timezone, printed against the token expiry. */
+  const tz = settings.timezone || TZ;
   const [connecting, setConnecting] = useState(false);
   /**
    * The Webhooks & keys card promised two things it did not do: the endpoint
@@ -165,7 +167,7 @@ export default function ConnectionsPage() {
 
           <dl className="grid gap-3 text-[12.5px] sm:grid-cols-2">
             {[
-              { k: "Token expires", v: `${fmtDateTime(connection.tokenExpiresAt)} (${relTime(connection.tokenExpiresAt)})` },
+              { k: "Token expires", v: `${fmtDateTime(connection.tokenExpiresAt, tz)} (${relTime(connection.tokenExpiresAt)})` },
               { k: "Auto-refresh", v: "7 days before expiry" },
               { k: "App ID", v: "thr_demo_1047183" },
               { k: "Granted scopes", v: `${connection.scopes.length} of 5` },

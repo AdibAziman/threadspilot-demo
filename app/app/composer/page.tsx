@@ -23,7 +23,7 @@ import { Button, Card, Chip, Field, SectionHeader, Tabs } from "@/components/ui"
 import { PostPreview } from "@/components/post-preview";
 import { useStore } from "@/lib/store";
 import { WORKSPACE_DEFAULTS } from "@/lib/seed";
-import { charBudget, localInputValue, nextDateAtTime, parseLocalInput, uid } from "@/lib/utils";
+import { charBudget, localInputValue, nextDateAtTime, parseLocalInput, TZ, uid } from "@/lib/utils";
 import type { Post, ReplyControl } from "@/lib/types";
 
 /** How the workspace reply-control default reads on the post that will go out. */
@@ -37,6 +37,8 @@ const REPLY_CAPTION: Record<ReplyControl, string> = {
 export default function ComposerPage() {
   const { slots, user, savePost, toast, generateDrafts, pool, settings } = useStore();
   const router = useRouter();
+  /** The Workspace tab's Timezone: what zone a publish time is typed and read in. */
+  const tz = settings.timezone || TZ;
 
   const [mode, setMode] = useState("write");
   const [text, setText] = useState("");
@@ -47,7 +49,7 @@ export default function ComposerPage() {
   const [firstComment, setFirstComment] = useState("");
   const [media, setMedia] = useState<string | null>(null);
   const [slotId, setSlotId] = useState<string>(slots[0]?.id ?? "");
-  const [when, setWhen] = useState(localInputValue(nextDateAtTime("09:00", [1, 2, 3, 4, 5])));
+  const [when, setWhen] = useState(localInputValue(nextDateAtTime("09:00", [1, 2, 3, 4, 5], tz), tz));
   const [timing, setTiming] = useState<"slot" | "custom" | "next">("slot");
   const [drafts, setDrafts] = useState<string[]>([]);
   const [thinking, setThinking] = useState(false);
@@ -67,17 +69,18 @@ export default function ComposerPage() {
   const effectiveTags = tags.length > 0 ? tags : defaultTag ? [defaultTag] : [];
   const previewTags = text.trim() ? effectiveTags : tags;
 
-  const customTime = useMemo(() => parseLocalInput(when), [when]);
+  const customTime = useMemo(() => parseLocalInput(when, tz), [when, tz]);
   // A cleared datetime-local field yields "" -> Invalid Date -> toISOString() throws
   // during render, which takes the whole page down. Keep the resolved time always
   // valid and surface the empty field as a validation error instead.
   const customInvalid = timing === "custom" && !customTime;
 
   const resolvedTime = useMemo(() => {
-    if (timing === "slot" && activeSlot) return nextDateAtTime(activeSlot.time, activeSlot.days).toISOString();
+    if (timing === "slot" && activeSlot)
+      return nextDateAtTime(activeSlot.time, activeSlot.days, tz).toISOString();
     if (timing === "next") return new Date(Date.now() + 15 * 60000).toISOString();
     return (customTime ?? new Date(Date.now() + 15 * 60000)).toISOString();
-  }, [timing, activeSlot, customTime]);
+  }, [timing, activeSlot, customTime, tz]);
 
   function buildPost(status: Post["status"]): Post {
     return {
@@ -123,7 +126,7 @@ export default function ComposerPage() {
       body:
         status === "needs_approval"
           ? "Your approver will get a notification."
-          : `Fires ${new Date(resolvedTime).toLocaleString("en-GB", { timeZone: "Asia/Kuala_Lumpur" })}`,
+          : `Fires ${new Date(resolvedTime).toLocaleString("en-GB", { timeZone: tz })}`,
       tone: "ok",
     });
     setText("");
@@ -428,7 +431,7 @@ export default function ComposerPage() {
             {timing === "custom" && (
               <Field
                 label="Publish at"
-                hint="Times are shown in Asia/Kuala_Lumpur."
+                hint={`Times are shown in ${tz}.`}
                 error={customInvalid ? "Pick a date and time." : undefined}
               >
                 <input
@@ -463,7 +466,7 @@ export default function ComposerPage() {
                       month: "short",
                       hour: "2-digit",
                       minute: "2-digit",
-                      timeZone: "Asia/Kuala_Lumpur",
+                      timeZone: tz,
                     })}
                   </strong>
                 </span>

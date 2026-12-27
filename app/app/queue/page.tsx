@@ -16,7 +16,7 @@ import {
 import { Button, Card, Chip, Field, Modal, SectionHeader, StatusPill, Tabs } from "@/components/ui";
 import { PostPreview } from "@/components/post-preview";
 import { useStore } from "@/lib/store";
-import { countdown, fmtDateTime, localInputValue, parseLocalInput } from "@/lib/utils";
+import { countdown, fmtDateTime, localInputValue, parseLocalInput, TZ } from "@/lib/utils";
 import type { Post } from "@/lib/types";
 
 const FILTERS = [
@@ -55,6 +55,7 @@ export default function QueuePage() {
   const {
     posts,
     connection,
+    settings,
     publishNow,
     retryPost,
     deletePost,
@@ -71,7 +72,13 @@ export default function QueuePage() {
   const [editing, setEditing] = useState<Post | null>(null);
   const [rescheduling, setRescheduling] = useState<Post | null>(null);
   const [when, setWhen] = useState("");
-  const whenInvalid = !parseLocalInput(when);
+  /**
+   * The Workspace tab's Timezone decides which zone a scheduled time is read
+   * and typed in, so the When column and the reschedule editor both follow the
+   * setting instead of a fixed Kuala Lumpur label.
+   */
+  const tz = settings.timezone || TZ;
+  const whenInvalid = !parseLocalInput(when, tz);
 
   const counts = useMemo(
     () =>
@@ -239,7 +246,7 @@ export default function QueuePage() {
                       </div>
                     </td>
                     <td className="px-3 py-3 align-top">
-                      <p className="whitespace-nowrap font-mono text-[12px]">{p.scheduledAt ? fmtDateTime(p.scheduledAt) : "—"}</p>
+                      <p className="whitespace-nowrap font-mono text-[12px]">{p.scheduledAt ? fmtDateTime(p.scheduledAt, tz) : "—"}</p>
                       <p className="whitespace-nowrap text-[11.5px] text-muted-foreground">
                         {p.status === "published"
                           ? `posted ${countdown(p.publishedAt ?? p.createdAt)}`
@@ -307,7 +314,7 @@ export default function QueuePage() {
                         <button
                           onClick={() => {
                             setRescheduling(p);
-                            setWhen(localInputValue(new Date(p.scheduledAt ?? Date.now())));
+                            setWhen(localInputValue(new Date(p.scheduledAt ?? Date.now()), tz));
                           }}
                           className="btn btn-ghost btn-icon"
                           aria-label="Reschedule"
@@ -348,7 +355,7 @@ export default function QueuePage() {
                     <StatusPill status={p.status} />
                     <div className="flex min-w-0 items-center gap-1">
                       <span className="truncate font-mono text-[11.5px] text-muted-foreground">
-                        {p.scheduledAt ? fmtDateTime(p.scheduledAt) : "no date"}
+                        {p.scheduledAt ? fmtDateTime(p.scheduledAt, tz) : "no date"}
                       </span>
                       <SelectionCheckbox
                         label={`Select post ${p.text.slice(0, 30)}`}
@@ -394,7 +401,7 @@ export default function QueuePage() {
                       icon={<Undo2 className="size-3.5" aria-hidden />}
                       onClick={() => {
                         setRescheduling(p);
-                        setWhen(localInputValue(new Date(p.scheduledAt ?? Date.now())));
+                        setWhen(localInputValue(new Date(p.scheduledAt ?? Date.now()), tz));
                       }}
                     >
                       Move
@@ -488,7 +495,7 @@ export default function QueuePage() {
             <Button
               variant="brand"
               onClick={() => {
-                const next = parseLocalInput(when);
+                const next = parseLocalInput(when, tz);
                 if (!next) {
                   toast({ title: "Pick a date and time", tone: "warn" });
                   return;
@@ -504,7 +511,7 @@ export default function QueuePage() {
       >
         <Field
           label="New publish time"
-          hint="Timezone: Asia/Kuala_Lumpur"
+          hint={`Timezone: ${tz}`}
           error={whenInvalid ? "Pick a date and time." : undefined}
         >
           <input

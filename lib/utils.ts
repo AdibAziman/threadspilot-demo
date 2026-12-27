@@ -59,39 +59,115 @@ export function countdown(iso: string) {
   return `${m}m`;
 }
 
-export function localInputValue(date: Date) {
+/**
+ * The Workspace tab's Timezone setting decides what zone a stored timestamp is
+ * read in. The helpers below resolve wall-clock time in that zone instead of
+ * the browser's, because every slot, scheduled post and expiry date is printed
+ * in it. They all fall back to TZ so a payload saved before the setting
+ * existed still renders its times.
+ */
+
+type Wall = { year: string; month: string; day: string; hour: string; minute: string };
+
+/** The wall-clock parts of an instant in a zone. */
+function wallAt(instant: Date, tz: string): Wall {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).formatToParts(instant);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return {
+    year: get("year"),
+    month: get("month"),
+    day: get("day"),
+    hour: get("hour"),
+    minute: get("minute"),
+  };
+}
+
+/** Whole minutes the zone is ahead of UTC at that instant (Kuala Lumpur: +480). */
+function zoneOffset(instant: number, tz: string) {
+  const wall = wallAt(new Date(instant), tz);
+  const asUtc = Date.UTC(+wall.year, +wall.month - 1, +wall.day, +wall.hour % 24, +wall.minute);
+  return (asUtc - Math.floor(instant / 60000) * 60000) / 60000;
+}
+
+/** The calendar date (YYYY-MM-DD) an instant falls on in `tz`. */
+export function dayKey(iso: string, tz = TZ) {
+  const wall = wallAt(new Date(iso), tz || TZ);
+  return `${wall.year}-${wall.month}-${wall.day}`;
+}
+
+/** The calendar date a Date object names, as the calendar grids key their cells. */
+export function dateKey(d: Date) {
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
-    date.getHours()
-  )}:${pad(date.getMinutes())}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** Local midnight for a YYYY-MM-DD key, so a grid cell can be rebuilt from it. */
+export function dateFromKey(key: string) {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+/** The wall-clock "HH:mm" of an instant in `tz`. */
+export function wallTime(iso: string, tz = TZ) {
+  const wall = wallAt(new Date(iso), tz || TZ);
+  return `${wall.hour}:${wall.minute}`;
+}
+
+/** A datetime-local value for an instant, read as wall time in `tz`. */
+export function localInputValue(date: Date, tz = TZ) {
+  const wall = wallAt(date, tz || TZ);
+  return `${wall.year}-${wall.month}-${wall.day}T${wall.hour}:${wall.minute}`;
 }
 
 /**
- * Parse a datetime-local input value.
+ * Parse a datetime-local input value as wall time in `tz`.
  *
  * The browser hands back "" when the field is cleared, and "" parses to an
  * Invalid Date whose toISOString() throws, so every scheduling input has to go
  * through here before it touches a Date.
  */
-export function parseLocalInput(value: string): Date | null {
+export function parseLocalInput(value: string, tz = TZ): Date | null {
   if (!value) return null;
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d;
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
+  if (!m) return null;
+  const wall = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  const z = tz || TZ;
+  // The offset is measured at the instant being solved for, so one correction
+  // pass settles a DST boundary the first guess stepped over.
+  let at = wall - zoneOffset(wall, z) * 60000;
+  const settled = wall - zoneOffset(at, z) * 60000;
+  if (settled !== at) at = settled;
+  return new Date(at);
 }
 
-export function nextDateAtTime(time: string, days: number[]) {
+/**
+ * The next instant at `time` (HH:mm wall clock in `tz`) on one of `days`.
+ * `days` is the JS weekday list the slot repeats on (0 = Sunday).
+ */
+export function nextDateAtTime(time: string, days: number[], tz = TZ) {
+  const z = tz || TZ;
   const [h, m] = time.split(":").map(Number);
-  const now = new Date();
+  const clock = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  const keyOf = (d: Date) =>
+    `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+  const now = Date.now();
+  const [y, mo, d] = dayKey(new Date(now).toISOString(), z).split("-").map(Number);
+  const base = Date.UTC(y, mo - 1, d);
   for (let i = 0; i < 14; i++) {
-    const d = new Date(now);
-    d.setDate(now.getDate() + i);
-    d.setHours(h, m, 0, 0);
-    if (days.includes(d.getDay()) && d.getTime() > now.getTime()) return d;
+    const day = new Date(base + i * 86400000);
+    const at = parseLocalInput(`${keyOf(day)}T${clock}`, z);
+    if (at && days.includes(day.getUTCDay()) && at.getTime() > now) return at;
   }
-  const fallback = new Date(now);
-  fallback.setDate(now.getDate() + 1);
-  fallback.setHours(h, m, 0, 0);
-  return fallback;
+  const fallback = parseLocalInput(`${keyOf(new Date(base + 86400000))}T${clock}`, z);
+  return fallback ?? new Date(now + 86400000);
 }
 
 export const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
