@@ -34,8 +34,38 @@ const REPLY_CAPTION: Record<ReplyControl, string> = {
   mentioned_only: "Mentioned only",
 };
 
+/**
+ * Posts already on their way out, or gone out. A new post with the same text
+ * as one of these would publish the same words twice, which is the duplicate
+ * the Guardrails card promises to catch and Settings says the scheduler
+ * refuses. Drafts are left out on purpose: they never publish, and the
+ * queue's Duplicate action copies a post back into a draft unchanged.
+ */
+const OUTBOUND_STATUSES: Post["status"][] = [
+  "scheduled",
+  "queued",
+  "publishing",
+  "published",
+  "needs_approval",
+];
+
+/** How the existing twin reads back in the toast. */
+const STATUS_WORD: Partial<Record<Post["status"], string>> = {
+  scheduled: "scheduled",
+  queued: "in the queue",
+  publishing: "publishing",
+  published: "published",
+  needs_approval: "waiting for approval",
+};
+
+/** Same words, whatever line breaks or trailing spaces were pasted with them. */
+function sameText(a: string, b: string) {
+  const norm = (s: string) => s.replace(/\s+/g, " ").trim();
+  return norm(a) === norm(b);
+}
+
 export default function ComposerPage() {
-  const { slots, user, savePost, toast, generateDrafts, pool, settings } = useStore();
+  const { slots, user, savePost, toast, generateDrafts, pool, settings, posts } = useStore();
   const router = useRouter();
   /** The Workspace tab's Timezone: what zone a publish time is typed and read in. */
   const tz = settings.timezone || TZ;
@@ -112,6 +142,22 @@ export default function ComposerPage() {
     if (customInvalid) {
       toast({ title: "Pick a date and time", body: "The publish date is empty.", tone: "warn" });
       return;
+    }
+    // The Guardrails card promises a duplicate content check on identical
+    // text, and Settings says the scheduler refuses to publish the same text
+    // twice, even across slots. The save path never looked for a twin, so a
+    // second copy went straight into the queue. Check every action that puts
+    // the post on the publishing path; a draft is allowed to repeat text.
+    if (status !== "draft") {
+      const twin = posts.find((p) => OUTBOUND_STATUSES.includes(p.status) && sameText(p.text, text));
+      if (twin) {
+        toast({
+          title: "Duplicate post",
+          body: `This text is already ${STATUS_WORD[twin.status] ?? "in the queue"}. Edit it, or save it as a draft.`,
+          tone: "warn",
+        });
+        return;
+      }
     }
     savePost(buildPost(status));
     toast({
@@ -518,14 +564,25 @@ export default function ComposerPage() {
             <SectionHeader title="Guardrails that apply" />
             <ul className="flex flex-col gap-2 text-[12.5px]">
               {[
-                "500 character cap enforced before send",
-                "Rate limit read before every publish",
-                "Duplicate content check on identical text",
-                "Quiet hours respected for replies, not scheduled posts",
+                { text: "500 character cap enforced before send", on: true },
+                { text: "Rate limit read before every publish", on: true },
+                { text: "Duplicate content check on identical text", on: true },
+                // The quiet-hours line used to stay "respected" after the
+                // switch was turned off in Settings or on Automation.
+                {
+                  text: settings.guardrails.respectQuietHours
+                    ? "Quiet hours respected for replies, not scheduled posts"
+                    : "Quiet hours are off — replies can go out overnight",
+                  on: settings.guardrails.respectQuietHours,
+                },
               ].map((x) => (
-                <li key={x} className="flex items-start gap-2">
-                  <Check className="mt-0.5 size-3.5 shrink-0 text-[var(--success)]" aria-hidden />
-                  {x}
+                <li key={x.text} className="flex items-start gap-2">
+                  {x.on ? (
+                    <Check className="mt-0.5 size-3.5 shrink-0 text-[var(--success)]" aria-hidden />
+                  ) : (
+                    <X className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                  )}
+                  {x.text}
                 </li>
               ))}
             </ul>
